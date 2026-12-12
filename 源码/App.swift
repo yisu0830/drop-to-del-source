@@ -423,8 +423,7 @@ private struct HoverName: ViewModifier {
         let frame = NSRect(origin: NSPoint(x: x, y: y), size: size)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
-        panel.level = .popUpMenu
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        DesktopMode.configure(panel, defaultLevel: .popUpMenu)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

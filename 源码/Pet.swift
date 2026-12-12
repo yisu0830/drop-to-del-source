@@ -1,6 +1,24 @@
 import AppKit
 import SwiftUI
 
+enum DesktopMode {
+    static var enabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "desktopOnly") }
+        set { UserDefaults.standard.set(newValue, forKey: "desktopOnly") }
+    }
+
+    static func configure(_ panel: NSPanel, defaultLevel: NSWindow.Level = .floating) {
+        if enabled {
+            // Keep the drop target above Finder icons and below application windows.
+            panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+            panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+        } else {
+            panel.level = defaultLevel
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        }
+    }
+}
+
 final class DesktopPet:NSView {
     static let pixelSize = 3
     static let padding = 5
@@ -14,6 +32,7 @@ final class DesktopPet:NSView {
     static let paperFallDuration: TimeInterval = 1.30
     var dropped:((URL, Bool)->Void)?
     var clicked:(()->Void)?
+    var desktopModeChanged: (() -> Void)?
     var hideRequested: (() -> Void)?
     var checklistPaper: NSImage?
     var checklistVisible = false { didSet { if oldValue != checklistVisible { needsDisplay = true } } }
@@ -36,12 +55,27 @@ final class DesktopPet:NSView {
         toolTip="拖动机身可移动，拖入应用可卸载，拖入项目可扫描，右键可隐藏桌宠"
         let m=NSMenu()
         m.addItem(withTitle:"选择项目…",action:#selector(pick),keyEquivalent:"").target=self
+        let desktopItem = m.addItem(withTitle: "仅在桌面显示", action: #selector(toggleDesktopMode), keyEquivalent: "")
+        desktopItem.target = self
+        desktopItem.state = DesktopMode.enabled ? .on : .off
         m.addItem(.separator())
         m.addItem(withTitle:"隐藏桌宠",action:#selector(hidePet),keyEquivalent:"").target=self
+        m.addItem(withTitle: "退出 Drop to Del", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
         menu=m
     }
     required init?(coder:NSCoder){fatalError()}
     @objc private func hidePet() { hideRequested?() }
+    @objc private func toggleDesktopMode(_ sender: NSMenuItem) {
+        let enabled = !DesktopMode.enabled
+        guard NSApp.setActivationPolicy(enabled ? .accessory : .regular) else {
+            NSSound.beep()
+            return
+        }
+        DesktopMode.enabled = enabled
+        sender.state = enabled ? .on : .off
+        desktopModeChanged?()
+    }
+
     @objc func pick(){guard !busy else{return}; let p=NSOpenPanel();p.canChooseDirectories=true;p.canChooseFiles=true
         if p.runModal() == .OK,let u=p.url{dropped?(u, false)}}
     override func acceptsFirstMouse(for event:NSEvent?)->Bool{true}
@@ -286,9 +320,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = true
-        window.level = .floating
+        DesktopMode.configure(window)
         window.hidesOnDeactivate = false
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = pet
         window.delegate = self
         let screen = NSScreen.main?.visibleFrame ?? .zero
@@ -300,6 +333,12 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             dismissBubble()
             hideResults()
             window.orderOut(nil)
+        }
+        pet.desktopModeChanged = { [weak self] in
+            guard let self else { return }
+            DesktopMode.configure(window)
+            if let results { DesktopMode.configure(results) }
+            if let bubble { DesktopMode.configure(bubble) }
         }
         pet.clicked = { [weak self] in
             guard let self, !pet.busy else { return }
@@ -434,7 +473,7 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.ignoresMouseEvents = true
         panel.contentView = label
-        panel.level = .floating
+        DesktopMode.configure(panel)
         let animated = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = animated ? 0 : 1
         bubble = panel
@@ -475,9 +514,8 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.hasShadow = true
             panel.isReleasedWhenClosed = false
             panel.isMovable = false
-            panel.level = .floating
+            DesktopMode.configure(panel)
             panel.hidesOnDeactivate = false
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             results = panel
         }
         results?.contentViewController = NSHostingController(rootView: Panel(initial: url, droppedApplication: dragged && Scan.isApplication(url), petState: { [weak self] busy, cutting in
@@ -501,5 +539,12 @@ final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 @main struct Entry {
-    static func main(){let app=NSApplication.shared;let host=Host();app.setActivationPolicy(.regular);app.delegate=host;withExtendedLifetime(host){app.run()}}
+    static func main() {
+        let app = NSApplication.shared
+        // LSUIElement avoids a brief Dock icon when launching in desktop mode.
+        if !DesktopMode.enabled { app.setActivationPolicy(.regular) }
+        let host = Host()
+        app.delegate = host
+        withExtendedLifetime(host) { app.run() }
+    }
 }

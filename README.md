@@ -4,6 +4,10 @@ Drop to Del 是一台放在 Mac 桌面上的像素碎纸机。把项目文件夹
 
 Drop to Del is a little pixel-art shredder that sits on your Mac desktop. Drop a project folder onto it to find test screenshots, previews, and reports left over from working with AI. Drop an app onto it to find other copies, possible installers, and related files in your user Library. You choose what goes in the Trash.
 
+右键点击碎纸机，勾选「仅在桌面显示」，可让机身和清单留在普通窗口下方，并隐藏运行中的程序坞图标。下次启动会记住你的选择。取消勾选即可恢复悬浮显示。若使用了「隐藏桌宠」，从「应用程序」重新打开 Drop to Del 即可找回。
+
+Right-click the shredder and select **仅在桌面显示** (Desktop only) to keep the shredder and checklist below ordinary windows and hide the running app’s Dock icon. The setting persists across launches. Uncheck it to restore floating mode. If you choose **隐藏桌宠** (Hide), reopen Drop to Del from Applications to show it again.
+
 ## 为什么做它 · Why I built it
 
 我和 AI 一起做项目时，经常让它改完页面后跑一遍，截张图给我看。改到第五版，第一版的截图还躺在文件夹里。项目交付了，那些截图、预览和测试时生成的文件也跟着留了下来。
